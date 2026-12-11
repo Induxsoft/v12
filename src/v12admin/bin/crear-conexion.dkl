@@ -6,7 +6,9 @@ program "v12admin - crear conexión"
 	// datos de un archivo JSON temporal, la prueba y BORRA el archivo (la contraseña no pasa por la línea de
 	// comandos ni queda en disco fuera de connections.xml, donde dba la guarda cifrada).
 	//   dkl v12admin/bin/crear-conexion.dkl archivo=<json>      {qn, Engine, Host, Port, UserName, Password, DefaultSchema}
-	// Salida: V12ADMIN_CNX=OK lower_case_table_names=<n> version=<v>   o   V12ADMIN_CNX=ERROR <mensaje>
+	// Salida: V12ADMIN_CNX=OK lower_case_table_names=<n> version=<v> ssl=<SSLMode>   o   V12ADMIN_CNX=ERROR <mensaje>
+	// MySQL sin SSLMode en el JSON: se intenta con TLS obligatorio (2); si el servidor no tiene TLS configurado
+	// («Server does not support SSL», global_issues#264), se vuelve a crear con 1 (TLS si lo hay, si no, sin TLS).
 	#include "functions.dkh"
 	#include "serialize.dkh"
 	#include "dbr.dkh"
@@ -25,7 +27,12 @@ program "v12admin - crear conexión"
 		k = list.str(ks, i)
 		if k != "qn" { info<k>: field.dstr(d, k, "") }
 	}
-	if field.dstr(info, "Engine", "MY_SQL") == "MY_SQL" && not(field.exist(info, "SSLMode")) { info<"SSLMode">: "2" }
+	sondear_ssl = @false
+	if field.dstr(info, "Engine", "MY_SQL") == "MY_SQL" && not(field.exist(info, "SSLMode"))
+	{
+		info<"SSLMode">: "2"
+		sondear_ssl = @true
+	}
 	ref apps = dba.apps("*")
 	hay = @false
 	for i=0; i<list.count(apps)
@@ -33,9 +40,48 @@ program "v12admin - crear conexión"
 		if tolower(trim(list.str(apps, i))) == tolower(app) { hay = @true }
 	}
 	if not(hay) { do dba.addapp(app) }
+	// Devkron lee connections.xml al primer dbr.open y lo conserva en memoria: lo que se cree después no se ve en
+	// este proceso. Por eso la conexión alterna (SSLMode 1) se crea antes de abrir nada.
+	qp = ""
+	if sondear_ssl
+	{
+		qp = "sondeo_ssl_" + replace(str(now()), ".", "") + "@" + app
+		if dba.cnnexists(qp) { do dba.delconnection(qp) }
+		info<"SSLMode">: "1"
+		do dba.createconnection(qp, info, @false, "")
+		info<"SSLMode">: "2"
+	}
 	if dba.cnnexists(qn) { do dba.delconnection(qn) }
 	do dba.createconnection(qn, info, @false, "")
-	ref db = dbr.open(qn)
+	err = ""
+	codeblock
+	{
+		ref db = dbr.open(qn)
+		exception { err = last_error() }
+	}
+	if err != ""
+	{
+		if not(sondear_ssl) || not(contains(tolower(err), "support ssl"))
+		{
+			if qp != "" { do dba.delconnection(qp) }
+			do rise_error(0, err)
+		}
+		// El servidor no tiene TLS: la conexión definitiva queda con SSLMode 1 y se prueba con la alterna
+		info<"SSLMode">: "1"
+		do dba.delconnection(qn)
+		do dba.createconnection(qn, info, @false, "")
+		codeblock
+		{
+			ref db = dbr.open(qp)
+			exception
+			{
+				err = last_error()
+				do dba.delconnection(qp)
+				do rise_error(0, err)
+			}
+		}
+	}
+	if qp != "" { do dba.delconnection(qp) }
 	lc = ""
 	ver = ""
 	codeblock
@@ -46,6 +92,6 @@ program "v12admin - crear conexión"
 		exception { }
 	}
 	do dbr.close(db)
-	do print("V12ADMIN_CNX=OK lower_case_table_names=" + lc + " version=" + ver)
+	do print("V12ADMIN_CNX=OK lower_case_table_names=" + lc + " version=" + ver + " ssl=" + field.dstr(info, "SSLMode", ""))
 	exception { do print("V12ADMIN_CNX=ERROR " + last_error()) }
 }

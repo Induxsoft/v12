@@ -145,6 +145,8 @@ module "Administrador de V12 Server - Conexiones"
 			ref ant = dba.getconnection(qn)
 			if pwd == "" { pwd = field.dstr(ant, "Password", "") }
 			ref info = cnx.info("", "", host, puerto, base, usuario, pwd, motor)
+			// Conserva el SSLMode que ya tenía (el instalador pone 1 si el servidor MySQL no tiene TLS, global_issues#264)
+			if motor == "MY_SQL" && field.exist(ant, "SSLMode") { info<"SSLMode">: field.dstr(ant, "SSLMode", "2") }
 		}
 
 		if probar
