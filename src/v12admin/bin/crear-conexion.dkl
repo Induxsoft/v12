@@ -9,11 +9,15 @@ program "v12admin - crear conexión"
 	// Salida: V12ADMIN_CNX=OK lower_case_table_names=<n> version=<v> ssl=<SSLMode>   o   V12ADMIN_CNX=ERROR <mensaje>
 	// MySQL sin SSLMode en el JSON: se intenta con TLS obligatorio (2); si el servidor no tiene TLS configurado
 	// («Server does not support SSL», global_issues#264), se vuelve a crear con 1 (TLS si lo hay, si no, sin TLS).
+	// base=<nombre> (opcional): agrega " base_existe=1" o " base_existe=0" a la línea OK, para que el instalador se
+	// detenga antes de crear nada si la base ya está en el servidor (p. ej. tras desinstalar y volver a instalar
+	// contra el mismo MySQL, global_issues#264). Si no se puede consultar, no agrega nada.
 	#include "functions.dkh"
 	#include "serialize.dkh"
 	#include "dbr.dkh"
 	ref args = commandline("=")
 	archivo = trim(field.dstr(args, "archivo", ""))
+	base_buscar = tolower(trim(field.dstr(args, "base", "")))
 	if archivo == "" || not(file.exists(archivo)) { do rise_error(0, "No existe el archivo " + archivo) }
 	ref d = from.json(file.rtext(archivo))
 	do file.delete(archivo)
@@ -91,7 +95,21 @@ program "v12admin - crear conexión"
 		ver = cell.str(t, 0, 1)
 		exception { }
 	}
+	be = ""
+	if base_buscar != ""
+	{
+		codeblock
+		{
+			new pb
+			{
+				@"b": base_buscar
+			}
+			ref tb = dbr.table(db, "select count(*) from information_schema.SCHEMATA where lower(SCHEMA_NAME)=@b", pb)
+			be = " base_existe=" + ifstr(cell.num(tb, 0, 0) > 0, "1", "0")
+			exception { be = "" }
+		}
+	}
 	do dbr.close(db)
-	do print("V12ADMIN_CNX=OK lower_case_table_names=" + lc + " version=" + ver + " ssl=" + field.dstr(info, "SSLMode", ""))
+	do print("V12ADMIN_CNX=OK lower_case_table_names=" + lc + " version=" + ver + " ssl=" + field.dstr(info, "SSLMode", "") + be)
 	exception { do print("V12ADMIN_CNX=ERROR " + last_error()) }
 }
