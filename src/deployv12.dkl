@@ -231,6 +231,120 @@ program "Deployment"
         }
     }
 
+    // ---- Descompresión con archivos en uso (global_issues#264) ----
+    // En Windows, una DLL que tiene cargada el servicio de Devkron (induxsoft.license.dll, precfdi4lib.dll) no se puede
+    // sobrescribir, y ExtractToDirectory se detiene a la mitad. Sí se puede renombrar: el archivo en uso queda como
+    // <archivo>.old (se libera al reiniciar el servicio) y se copia el nuevo. Si la extracción directa funciona, nada cambia.
+
+    do _map_function(-1, "System.IO.Directory", "GetFiles", "dir.archivos", "System.String", "*")
+    do _map_function(-1, "System.IO.Directory", "GetDirectories", "dir.carpetas", "System.String", "*")
+    do _map_function(-1, "System.IO.File", "Move", "file.mover", "System.String, System.String, System.Boolean", "void")
+
+    borrar.silencioso::f
+    {
+        do file.delete(f)
+        return 1
+        exception
+        {
+            do clear_exceptions()
+            return 0
+        }
+    }
+
+    renombrar.y_copiar::origen,destino
+    {
+        // El destino está en uso: se renombra (a .old, .old2, ...) y se copia el nuevo
+        n=1
+        viejo=destino+".old"
+        while file.exists(viejo) && n<50
+        {
+            do borrar.silencioso(viejo)
+            if file.exists(viejo)
+            {
+                n=n+1
+                viejo=destino+".old"+str(n)
+            }
+        }
+        do file.mover(destino,viejo,@false)
+        do file.copy(origen,destino)
+        do print("\t"+destino+" estaba en uso: el anterior quedó como "+file.name(viejo)+" y se libera al reiniciar el servicio.")
+        return ""
+        exception
+        {
+            e=last_error()
+            do clear_exceptions()
+            return e
+        }
+    }
+
+    copiar.en_uso::origen,destino
+    {
+        do file.copy(origen,destino)
+        return ""
+        exception
+        {
+            do clear_exceptions()
+            if not(file.exists(destino)) { return "no se pudo copiar" }
+            r=renombrar.y_copiar(origen,destino)
+            return r
+        }
+    }
+
+    copiar.arbol::origen,destino
+    {
+        // Copia recursiva sobrescribiendo; devuelve los errores (vacío si todo se copió)
+        errores=""
+        do dir.ensure(destino)
+        ref fs=dir.archivos(origen)
+        for i=0;i<list.count(fs)
+        {
+            f=list.str(fs,i)
+            d=path.concat(destino,file.name(f))
+            e=copiar.en_uso(f,d)
+            if e!="" { errores=errores+"\t"+d+": "+e+"\n" }
+        }
+        ref ds=dir.carpetas(origen)
+        for i=0;i<list.count(ds)
+        {
+            c=list.str(ds,i)
+            errores=errores+copiar.arbol(c,path.concat(destino,file.name(c)))
+        }
+        return errores
+    }
+
+    extraer.copiando::zip_file,destino
+    {
+        tmp=path.concat(@md5_repo,"_extraer")
+        if dir.exists(tmp) { do dir.rdelete(tmp,@true) }
+        do dir.ensure(tmp)
+        do unzip(zip_file,tmp,@true)
+        errores=copiar.arbol(tmp,destino)
+        do dir.rdelete(tmp,@true)
+        return errores
+        exception
+        {
+            e=last_error()
+            do clear_exceptions()
+            return e
+        }
+    }
+
+    extraer.zip::zip_file,destino
+    {
+        // Devuelve "" si se descomprimió todo; si no, el error
+        do unzip(zip_file,destino,@true)
+        return ""
+        exception
+        {
+            e=last_error()
+            do clear_exceptions()
+            do print("Aviso: la descompresión directa se detuvo (un archivo está en uso); se copia archivo por archivo.")
+            do print("\t"+e)
+            r=extraer.copiando(zip_file,destino)
+            return r
+        }
+    }
+
     visitar::zip
     {
         // Recorrido en profundidad: deja las dependencias antes que quien las requiere y conserva el orden recibido
@@ -469,7 +583,8 @@ program "Deployment"
         if not(file.exists(temp_file)) { do descargar(url,temp_file) }
         do print("Descomprimiendo "+file.name(temp_file)+"...")
         if file.exists("pack.manifest") { do file.delete("pack.manifest") }
-        do unzip(temp_file,"./",@true)
+        err_zip=extraer.zip(temp_file,"./")
+        if err_zip!="" { do rise_error(1,"no se pudo descomprimir "+file.name(temp_file)+":\n"+err_zip) }
         if file.exists("pack.manifest") 
         {
             do file.copy("pack.manifest",path.concat(md5_repo,file.justname(list.str(lista,i)))+".manifest")
