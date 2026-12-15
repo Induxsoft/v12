@@ -194,15 +194,25 @@ module ""
             ref r=parse.json(file.rtext(reg))
             if not(isnull(r)) { plantilla=trim(@@(r,"$template")) }
         }
+        // Sin registro solo se reconocen v12 y v12-content-site por archivos propios de cada una: los sitios de
+        // POS (-pos), tienda (-ecom), kiosco (-kcfdi) y portal también traen _protected/render.dk o index.dkl,
+        // y tomarlos por v12 hacía que updatesite los rechazara cada noche (global_issues#117)
         if plantilla==""
         {
-            if file.exists(path.concat(sitio,"_protected/render.dk"))
+            tiene_render=file.exists(path.concat(sitio,"_protected/render.dk"))
+            if tiene_render
             {
-                plantilla="v12"
+                if file.exists(path.concat(sitio,"css/induxsoft.v12.styles.css"))
+                {
+                    plantilla="v12"
+                }
             }
             else if file.exists(path.concat(sitio,"index.dkl"))
             {
-                plantilla="v12-content-site"
+                if file.exists(path.concat(sitio,"_protected/routing.dk"))
+                {
+                    plantilla="v12-content-site"
+                }
             }
         }
         if plantilla==""
