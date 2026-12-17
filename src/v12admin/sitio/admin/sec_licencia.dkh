@@ -175,6 +175,8 @@ module "Administrador de V12 Server - Licencia"
 		}
 		dk = "Modo demostración (sin devkron.license)"
 		if file.exists("devkron.license") { dk = ifstr(nhosts > 0, "Incluida · " + str(nhosts) + ifstr(nhosts == 1, " host", " hosts"), "Instalada") }
+		// global_issues#296: una licencia de Devkron propia del cliente se respeta (v12.license guarda la incluida aparte)
+		if file.exists("devkron.license") && field.dstr(est, "devkron_en_uso", "") == "propia" { dk = "Propia del servidor (V12 no la reemplaza)" }
 
 		h = h + '<section class="tarjeta rejilla4">'
 		h = h + adm.kv("Estado", estado, ce) + adm.kv("Plan", plan, "") + adm.kv("Vence", vence, "") + adm.kv("Último refresco", replace(field.dstr(est, "ultimo_refresco", "nunca"), "T", " "), "")

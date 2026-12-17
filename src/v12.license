@@ -33,7 +33,7 @@ program "v12.license"
 	#include "dbr.dkh"
 	#include "induxsoft.license.dkh"
 
-	@v12lic_version = "1.1.0"
+	@v12lic_version = "1.2.0"
 
 	do _map_function(-1, "System.Environment", "GetEnvironmentVariable", "v12lic._env_o", "System.String", "*")
 	do _map_function(-1, "System.Environment", "GetEnvironmentVariable", "v12lic._env_s", "System.String", "$")
@@ -124,6 +124,9 @@ program "v12.license"
 	@v12lic_rev_file = path.concat(@v12lic_folder, "v12.revocada")
 	@v12lic_est_file = path.concat(@v12lic_folder, "v12.estado.json")
 	@v12lic_dk_file = path.concat(@v12lic_root, "devkron.license")
+	// global_issues#296: si devkron.license no la escribió v12.license (licencia de Devkron propia del cliente), se
+	// respeta y la que manda /v12op/ se guarda aquí, sin reiniciar Devkron.
+	@v12lic_dk_incl = path.concat(@v12lic_root, "devkron.v12.included.license")
 
 	// ¿Ya existe el DID de este equipo? (_device.id de la extensión real; _device.sustituto.id del sustituto de laboratorio)
 	v12lic.hay_did::
@@ -553,6 +556,115 @@ program "v12.license"
 		return ndatetime.diff(v12lic.num(iso), ndatetime.now(), "d")
 	}
 
+	// ¿devkron.license es ajena (propia del cliente)? (global_issues#296) v12.license guarda en v12.estado.json el md5
+	// del texto que escribe (devkron_md5); si el archivo actual no coincide, no lo escribió él. Instalaciones anteriores
+	// a 1.2.0 (sin devkron_md5): es la suya si es idéntica a la incluida o si el estado registra que ya escribió una
+	// (devkron_vence, devkron_huella o devkron_escrita), y se guarda su md5 en esa corrida; sin rastro, es ajena.
+	v12lic.dk_ajena::
+	{
+		if not(file.exists(@v12lic_dk_file)) { return @false }
+		actual = v12lic.leer(@v12lic_dk_file)
+		ref e = v12lic.estado()
+		// devkron_md5 existe desde la primera corrida de 1.2.0: vacío = nunca escribió una (la actual es ajena)
+		if field.exist(e, "devkron_md5") { return md5(actual) != field.dstr(e, "devkron_md5", "") }
+		incl = v12lic.leer(@v12lic_dk_incl)
+		if incl != "" && incl == actual { return @false }
+		if field.dstr(e, "devkron_vence", "") != "" || field.dstr(e, "devkron_huella", "") != "" || field.dstr(e, "devkron_escrita", "") != "" { return @false }
+		return @true
+	}
+
+	// Hosts de la devkron.license de la raíz, según «dkl -license» (lista vacía si no se pudieron leer)
+	v12lic.dk_hosts_actual::
+	{
+		ref l = list.create()
+		if v12lic._is_windows() { out = exec("cmd.exe", "/c cd /d \"" + @v12lic_root + "\" && dkl.exe -license", @true) }
+		else { out = exec("/bin/sh", "-c \"cd '" + @v12lic_root + "' && ./dkl -license\"", @true) }
+		ref ls = split(replace(out, "\r", ""), "\n")
+		for i=0; i<list.count(ls)
+		{
+			x = trim(list.str(ls, i))
+			if v12lic.empieza(tolower(x), "hosts:")
+			{
+				ref hs = split(left(x, 6), ",")
+				for j=0; j<list.count(hs)
+				{
+					hx = tolower(trim(list.str(hs, j)))
+					if hx != "" { do list.addstr(l, hx) }
+				}
+			}
+		}
+		return l
+		exception { return list.create() }
+	}
+
+	// Hosts del reparto de V12: los del v12.lic instalado y sus alias
+	v12lic.hosts_reparto::
+	{
+		ref l = list.create()
+		ref p = v12lic.lic_actual()
+		if isnull(p) { return l }
+		ref hs = field.dobj(p, "hosts", record.create())
+		ref ks = list.create_from_fields(hs)
+		for i=0; i<list.count(ks)
+		{
+			h = list.str(ks, i)
+			do list.addstr(l, tolower(h))
+			ref o = field.dobj(hs, h, record.create())
+			ref la = field.dobj(o, "alias", list.create())
+			for j=0; j<list.count(la)
+			{
+				do list.addstr(l, tolower(list.str(la, j)))
+			}
+		}
+		return l
+	}
+
+	// ¿Alguna entrada de hosts de una licencia de Devkron cubre el host h? Por nombre: «*», igual, o «*.dominio»;
+	// las entradas host:puerto cuentan por su host.
+	v12lic.dk_cubre::&lh, h
+	{
+		for i=0; i<list.count(lh)
+		{
+			x = list.str(lh, i)
+			p = findstr(x, ":")
+			if p > 0 { x = lremove(x, p) }
+			if x == "*" || x == h { return @true }
+			if length(x) > 2 && v12lic.empieza(x, "*.")
+			{
+				s = left(x, 1)
+				if length(h) > length(s)
+				{
+					if right(h, length(s)) == s { return @true }
+				}
+			}
+		}
+		return @false
+	}
+
+	// Hosts del reparto de V12 que no aparecen en la devkron.license propia: "" si están todos, "?" si no se pudo leer
+	v12lic.dk_faltan::
+	{
+		ref lh = v12lic.dk_hosts_actual()
+		if list.count(lh) == 0 { return "?" }
+		ref lr = v12lic.hosts_reparto()
+		f = ""
+		for i=0; i<list.count(lr)
+		{
+			h = list.str(lr, i)
+			if not(v12lic.dk_cubre(lh, h)) { f = f + ifstr(f == "", "", ", ") + h }
+		}
+		return f
+	}
+
+	v12lic.aviso_propia::
+	{
+		do print("AVISO: hay una licencia de Devkron propia (" + @v12lic_dk_file + "); se respeta: no se reemplaza ni se reinicia Devkron. Debe incluir los hosts de V12 o esos sitios responderán «Host no admitido». La incluida con V12 queda en " + @v12lic_dk_incl + ".")
+		f = v12lic.dk_faltan()
+		if f == "?" { do print("   No se pudieron leer los hosts de la licencia propia (dkl -license).") }
+		else if f == "" { do print("   La licencia propia incluye todos los hosts del reparto de V12.") }
+		else { do print("   ** Hosts del reparto de V12 que NO están en la licencia propia: " + f + " **") }
+	}
+
 	// devkron.license (D104-5). /v12op/ la entrega con expires = min(hoy + 35 días, vencimiento de la licencia), así que
 	// su texto cambia cada día; solo se reemplaza (y se reinicia Devkron) si:
 	//   (a) no existe o cambiaron sus datos distintos de la fecha (hosts, puertos, límites): huella_devkron_datos;
@@ -562,6 +674,9 @@ program "v12.license"
 	//       siguiente, y -import también la reemplaza si la importada vence después que la actual (sin internet es la
 	//       única forma de renovarla).
 	// Si el servidor no manda devkron_vence ni huella_devkron_datos (anterior a D104), se reemplaza si cambió el texto.
+	// global_issues#296: solo reemplaza la devkron.license que escribió él (v12lic.dk_ajena). Con una propia del
+	// cliente, aplica las mismas reglas a devkron.v12.included.license, no toca devkron.license y no reinicia.
+	// devkron_vence y devkron_huella describen siempre la incluida (esté donde esté).
 	// Devuelve @true si la escribió.
 	v12lic.devkron::&data, origen
 	{
@@ -570,12 +685,15 @@ program "v12.license"
 		nvence = field.dstr(data, "devkron_vence", "")
 		nhuella = field.dstr(data, "huella_devkron_datos", "")
 		hoy = v12lic.hoy()
+		ajena = v12lic.dk_ajena()
+		destino = @v12lic_dk_file
+		if ajena { destino = @v12lic_dk_incl }
 		ref e = v12lic.estado()
 		primera = field.dstr(e, "devkron_revisado", "") != hoy
 		av = field.dstr(e, "devkron_vence", "")
 		motivo = ""
-		if not(file.exists(@v12lic_dk_file)) { motivo = "no existía" }
-		else if v12lic.leer(@v12lic_dk_file) == t { motivo = "" }
+		if not(file.exists(destino)) { motivo = "no existía" }
+		else if v12lic.leer(destino) == t { motivo = "" }
 		else if nhuella == "" || nvence == "" { motivo = "cambió (servicio sin vencimiento corto)" }
 		else if field.dstr(e, "devkron_huella", "") != nhuella { motivo = "cambiaron sus datos (hosts, puertos o límites)" }
 		else if av == "" { motivo = "se desconoce el vencimiento de la actual" }
@@ -587,28 +705,43 @@ program "v12.license"
 			else if v12lic.empieza(origen, "importación") && v12lic.num(nvence) > v12lic.num(av) { motivo = "importada: vence después que la actual" }
 		}
 		e<"devkron_revisado">: hoy
+		e<"devkron_en_uso">: ifstr(ajena, "propia", "incluida")
+		// con una ajena, devkron_vence pasa a describir la incluida: se fija devkron_md5 para no tomarla después como suya
+		if ajena && not(field.exist(e, "devkron_md5")) { e<"devkron_md5">: "" }
 		if motivo == ""
 		{
 			// mismo archivo: se anotan sus datos (instalaciones anteriores a D104 no los tenían)
-			if nvence != "" && v12lic.leer(@v12lic_dk_file) == t
+			if nvence != "" && v12lic.leer(destino) == t
 			{
 				e<"devkron_vence">: nvence
 				e<"devkron_huella">: nhuella
 			}
+			// instalaciones anteriores a 1.2.0: se guarda la huella de la suya en la primera corrida
+			if not(ajena) && file.exists(@v12lic_dk_file) { e<"devkron_md5">: md5(v12lic.leer(@v12lic_dk_file)) }
 			do v12lic.guarda_estado(e)
 			av = field.dstr(e, "devkron_vence", "")
-			if av == "" { do print("devkron.license: sin cambios (no se reinicia).") }
-			else { do print("devkron.license: sin cambios (vence " + av + ", quedan " + str(v12lic.dias(av)) + " días; no se reinicia).") }
+			nd = ifstr(ajena, "devkron.v12.included.license", "devkron.license")
+			if av == "" { do print(nd + ": sin cambios (no se reinicia).") }
+			else { do print(nd + ": sin cambios (vence " + av + ", quedan " + str(v12lic.dias(av)) + " días; no se reinicia).") }
+			if ajena { do v12lic.aviso_propia() }
 			return @false
 		}
-		if file.exists(@v12lic_dk_file) { do file.copy(@v12lic_dk_file, @v12lic_dk_file + ".anterior") }
-		do file.wtext(@v12lic_dk_file + ".tmp", t)
-		do file.move(@v12lic_dk_file + ".tmp", @v12lic_dk_file, @true)
+		if file.exists(destino) { do file.copy(destino, destino + ".anterior") }
+		do file.wtext(destino + ".tmp", t)
+		do file.move(destino + ".tmp", destino, @true)
 		e<"devkron_vence">: nvence
 		e<"devkron_huella">: nhuella
 		e<"devkron_escrita">: v12lic.ahora()
+		if not(ajena) { e<"devkron_md5">: md5(v12lic.leer(@v12lic_dk_file)) }
 		do v12lic.guarda_estado(e)
-		do print("devkron.license: actualizada en " + @v12lic_dk_file + " (" + motivo + ")" + ifstr(nvence != "", ", vence " + nvence, "") + ".")
+		do print(file.name(destino) + ": actualizada en " + destino + " (" + motivo + ")" + ifstr(nvence != "", ", vence " + nvence, "") + ".")
+		if ajena
+		{
+			do v12lic.aviso_propia()
+			return @true
+		}
+		// la incluida apartada ya no aplica: devkron.license vuelve a ser la de V12
+		if file.exists(@v12lic_dk_incl) { do file.move(@v12lic_dk_incl, @v12lic_dk_incl + ".anterior", @true) }
 		do v12lic.reiniciar()
 		return @true
 	}
@@ -1005,7 +1138,18 @@ program "v12.license"
 		// Sin devkron.license Devkron queda en modo demo (solo *.localhost y 127.0.0.1): los sitios del cliente dejan de
 		// atenderse aunque el login de V12 no revise la licencia. Se aparta (no se borra) y se reinicia. Al reactivar,
 		// v12lic.instalar escribe el devkron.license nuevo que manda /v12op/.
-		if file.exists(@v12lic_dk_file)
+		if v12lic.dk_ajena()
+		{
+			// licencia de Devkron propia del cliente (global_issues#296): no se toca ni se reinicia; V12 deja de
+			// iniciar sesiones por v12.revocada. Se aparta la incluida.
+			do print("devkron.license: es una licencia de Devkron propia; no se toca. V12 no iniciará sesiones en este servidor.")
+			if file.exists(@v12lic_dk_incl) { do file.move(@v12lic_dk_incl, @v12lic_dk_incl + ".revocada", @true) }
+			ref ea = v12lic.estado()
+			ea<"devkron_vence">: ""
+			ea<"devkron_huella">: ""
+			do v12lic.guarda_estado(ea)
+		}
+		else if file.exists(@v12lic_dk_file)
 		{
 			do file.move(@v12lic_dk_file, @v12lic_dk_file + ".revocada", @true)
 			do print("devkron.license: apartada como devkron.license.revocada; los sitios de este servidor dejan de atenderse.")
@@ -1136,7 +1280,9 @@ program "v12.license"
 		do v12lic.preparar()
 		ref b = v12lic.cuerpo(codigo)
 		b<"lic_md5">: md5(v12lic.leer(@v12lic_lic_file))
-		b<"devkron_md5">: md5(v12lic.leer(@v12lic_dk_file))
+		dkf = @v12lic_dk_file
+		if v12lic.dk_ajena() { dkf = @v12lic_dk_incl }
+		b<"devkron_md5">: md5(v12lic.leer(dkf))
 		do print("[" + v12lic.ahora() + "] Refrescando el código " + codigo + " (DID " + @v12lic_did + ") con " + @v12lic_url + "refrescar/")
 		ref r = v12lic.llamar("refrescar", b)
 		if not(field.dnum(r, "_red", 0))
@@ -1256,14 +1402,24 @@ program "v12.license"
 		do print("Último refresco:      " + field.dstr(e, "ultimo_refresco", "(nunca)"))
 		do print("Último intento:       " + field.dstr(e, "ultimo_intento", "(nunca)") + "  " + field.dstr(e, "resultado", ""))
 		do print("devkron.license:      " + ifstr(file.exists(@v12lic_dk_file), @v12lic_dk_file, "(no existe: Devkron en modo demo)"))
+		ajena = v12lic.dk_ajena()
 		dv = field.dstr(e, "devkron_vence", "")
-		if file.exists(@v12lic_dk_file)
+		if ajena
 		{
-			if dv == "" { do print("Licencia de Devkron:  vencimiento desconocido (se conocerá en el siguiente refresco)") }
+			do print("Licencia de Devkron:  PROPIA (no la escribió v12.license; se respeta y no se reemplaza)")
+			f = v12lic.dk_faltan()
+			if f == "?" { do print("   Hosts del reparto:  no se pudieron leer los hosts de la licencia propia (dkl -license)") }
+			else if f == "" { do print("   Hosts del reparto:  todos están en la licencia propia") }
+			else { do print("   ** Hosts del reparto que NO están en la licencia propia (responderán «Host no admitido»): " + f + " **") }
+			do print("Incluida con V12:     " + ifstr(file.exists(@v12lic_dk_incl), @v12lic_dk_incl + ifstr(dv == "", "", ", vence " + dv), "(todavía no se descarga: en el siguiente refresco)"))
+		}
+		else if file.exists(@v12lic_dk_file)
+		{
+			if dv == "" { do print("Licencia de Devkron:  incluida con V12; vencimiento desconocido (se conocerá en el siguiente refresco)") }
 			else
 			{
 				dq = v12lic.dias(dv)
-				do print("Licencia de Devkron:  vence " + dv + " (quedan " + str(dq) + " días; se renueva sola cuando quedan menos de " + str(@v12lic_dk_renovar) + ")")
+				do print("Licencia de Devkron:  incluida con V12; vence " + dv + " (quedan " + str(dq) + " días; se renueva sola cuando quedan menos de " + str(@v12lic_dk_renovar) + ")")
 				if dq <= @v12lic_dk_aviso
 				{
 					do print("** AVISO: a la licencia de Devkron le quedan " + str(dq) + " días. Corra v12.license -refresh; sin internet: v12.license -request y -import **")

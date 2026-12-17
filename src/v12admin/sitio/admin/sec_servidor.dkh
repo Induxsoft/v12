@@ -94,7 +94,7 @@ module "Administrador de V12 Server - Servidor web"
 	{
 		modo = adm.cfg("servidor_web/modo", "dklwebsvr")
 		h = adm.titulo("Servidor web", "Al guardar se reinicia el servidor web: las sesiones abiertas se conservan.", "")
-		dk = ifstr(file.exists("devkron.license"), "Instalada (la trae v12.license)", "Modo demostración")
+		dk = ifstr(file.exists("devkron.license"), "Instalada", "Modo demostración")
 		if modo == "iis"
 		{
 			ref r = adm.script("iis", "-Accion enlaces -Sitio \"" + adm.cfg("servidor_web/iis_sitio", "V12 Server") + "\"")
