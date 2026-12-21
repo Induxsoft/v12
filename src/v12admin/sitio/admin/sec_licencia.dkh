@@ -185,11 +185,19 @@ module "Administrador de V12 Server - Licencia"
 
 		if revocada
 		{
-			h = h + '<section class="tarjeta"><h2>Licencia revocada</h2><pre class="consola">' + adm.h(adm.leer(path.concat(carpeta, "v12.revocada"))) + '</pre><p>V12 no inicia sesiones en este servidor. Si ya se corrigió en el portal (renovación, reactivación), pulse «Refrescar ahora».</p></section>'
+			h = h + '<section class="tarjeta"><h2>Licencia revocada</h2><pre class="consola">' + adm.h(adm.leer(path.concat(carpeta, "v12.revocada"))) + '</pre><p>V12 no inicia sesiones en este servidor. Si la licencia se liberó en el portal, actívela otra vez aquí abajo con su código de contratación. Si se corrigió otra cosa en el portal (renovación, reactivación), pulse «Refrescar ahora».</p></section>'
 		}
 
-		if isnull(p)
+		// Revocada: v12.lic se conserva, pero una licencia liberada solo vuelve con el código, no con -refresh (global_issues#329)
+		if isnull(p) || revocada
 		{
+			ta = "Activar la licencia"
+			da = "Este servidor no tiene licencia de V12: V12 no inicia sesiones hasta activarla."
+			if revocada
+			{
+				ta = "Volver a activar la licencia"
+				da = "Use el código de contratación. Si la licencia está en uso en otro equipo, primero libérela en el portal."
+			}
 			opts = '<option value="">(no asignar)</option>'
 			ref ksit = list.create_from_fields(sitios)
 			for i=0; i<list.count(ksit)
@@ -198,9 +206,9 @@ module "Administrador de V12 Server - Licencia"
 			}
 			f = '<div class="rejilla2">' + adm.campo("Código de contratación", "codigo", "", "text", "El que recibió al comprar su plan V12 On Premise") + '<label class="campo">Si no hay reparto en el portal, asignar todo a<select name="host">' + opts + '</select></label></div>'
 			f = f + '<div>' + adm.boton("Activar en este equipo", "pri") + '</div>'
-			h = h + '<section class="tarjeta form"><h2>Activar la licencia</h2><p>Este servidor no tiene licencia de V12: V12 no inicia sesiones hasta activarla. Sin internet, use «Solicitud sin conexión» y después «Importar archivo».</p>' + adm.form("lic_activar", f, "") + '</section>'
+			h = h + '<section class="tarjeta form"><h2>' + ta + '</h2><p>' + da + ' Sin internet, use «Solicitud sin conexión» y después «Importar archivo».</p>' + adm.form("lic_activar", f, "") + '</section>'
 		}
-		else
+		if not(isnull(p))
 		{
 			h = h + '<section class="tarjeta"><div class="titulo2"><h2>Reparto por host</h2><a href="https://portal.induxsoft.net/" target="_blank" rel="noopener">Cambiar en portal.induxsoft.net</a></div>'
 			h = h + '<div class="tabla"><table><thead><tr><th>Host</th><th>Alias</th><th>Usuarios</th><th>Sesiones abiertas</th><th>Cajas</th><th>Paquetes</th></tr></thead><tbody>'
