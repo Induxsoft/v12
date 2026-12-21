@@ -1,6 +1,6 @@
 {
   "template": "v12",
-  "version": "1.0.240",
+  "version": "1.0.254",
   "files": [
     {
       "path": "_protected/auth.dk",
@@ -24,7 +24,7 @@
     },
     {
       "path": "_protected/idp/db_idp_v12.dk",
-      "sha256": "e5f9301aeac5214ce4259513a368b33e584e8453e4201133efe9ddf1b8d6b81c",
+      "sha256": "8fdc57e6fb8df7a5d6eab1801da266ff9afcf030ddfe2b22cea4e83516a8bd09",
       "history": [
         "18334d7750f56177e272b17dc1097bbeacbf22e0ea8f615592274ef683449133",
         "5b3aa479ba2f6ce7563aea678e493badb6a75958a168674a336b3adba711def4",
@@ -35,7 +35,8 @@
         "a19674b405f319ce613a69d229263198cc0bd37054bdf730a0a1437d8e8b2f81",
         "aa1880fe1f54c483d73d91c250b4405309c3ed1efd3d4800dc221a07836eeaba",
         "b7f372ef477380b9ae694ebb225ab262d6545f50f767439e5e3971c6977df003",
-        "c9f91bccc3979a26bf88b1195c3bce733b1997ae66804e1017f08ad7082a0648"
+        "c9f91bccc3979a26bf88b1195c3bce733b1997ae66804e1017f08ad7082a0648",
+        "e5f9301aeac5214ce4259513a368b33e584e8453e4201133efe9ddf1b8d6b81c"
       ]
     },
     {
