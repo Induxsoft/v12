@@ -21,6 +21,8 @@ module "Administrador de V12 Server - biblioteca común"
 	do _map_function(-1, "System.OperatingSystem", "IsWindows", "adm._is_windows", "void", "#")
 	do _map_function(-1, "System.Environment", "get_MachineName", "adm._machine", "void", "$")
 	do _map_function(-1, "System.IO.Directory", "GetCurrentDirectory", "adm._cwd", "void", "$")
+	// Codifica un valor para una URL. url_encode de Devkron no sirve para esto: devuelve base64 (global_issues#328)
+	do _map_function(-1, "System.Uri", "EscapeDataString", "adm.url", "System.String", "$")
 
 	// ------------------------------------------------------------------------------- utilidades
 

@@ -96,7 +96,7 @@ module "Administrador de V12 Server - Conexiones"
 					err = cnx.prueba(qn)
 					est = '<span class="bien">Conecta</span>'
 					if err != "" { est = '<span class="mal" title="' + adm.h(err) + '">No conecta</span>' }
-					h = h + '<tr><td class="fuerte">' + adm.h(qn) + '</td><td>' + adm.h(field.dstr(c, "Host", "") + ":" + field.dstr(c, "Port", "")) + '</td><td>' + adm.h(field.dstr(c, "DefaultSchema", "")) + '</td><td>' + adm.h(ifstr(usada == "", "—", usada)) + '</td><td>' + est + '</td><td class="der"><a href="./?s=conexiones&amp;e=' + adm.h(url_encode(qn)) + '#editar">Editar</a></td></tr>'
+					h = h + '<tr><td class="fuerte">' + adm.h(qn) + '</td><td>' + adm.h(field.dstr(c, "Host", "") + ":" + field.dstr(c, "Port", "")) + '</td><td>' + adm.h(field.dstr(c, "DefaultSchema", "")) + '</td><td>' + adm.h(ifstr(usada == "", "—", usada)) + '</td><td>' + est + '</td><td class="der"><a href="./?s=conexiones&amp;e=' + adm.h(adm.url(qn)) + '#editar">Editar</a></td></tr>'
 				}
 			}
 		}
@@ -159,7 +159,7 @@ module "Administrador de V12 Server - Conexiones"
 			do dba.delconnection(qp)
 			if err == "" { do adm.aviso("ok", "La conexión funciona (" + host + ":" + puerto + "/" + base + "). No se guardó nada.") }
 			else { do adm.aviso("error", "No conecta: " + err) }
-			@adm_destino = "conexiones&e=" + url_encode(ifstr(a == "cnx_nueva", "nueva", qn)) + "#editar"
+			@adm_destino = "conexiones&e=" + adm.url(ifstr(a == "cnx_nueva", "nueva", qn)) + "#editar"
 			return "conexiones"
 		}
 
