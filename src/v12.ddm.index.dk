@@ -126,11 +126,11 @@ module "Índice de DDM de un paquete:"
 	}
 
 	// Quita los archivos de caché de modelos del servicio de dbext para el paquete
-	v12ddm.clear_cache::pack
+	// Borra los modelos compilados (elements-*.json, views-*.json) de una carpeta de caché; devuelve cuántos
+	v12ddm.__clear_dir::d, patron
 	{
-		d = @V12DDM_CACHE + "/" + pack
 		if not(dir.exists(d)) { return 0 }
-		ref fl = list.files(d, "*.json")
+		ref fl = list.files(d, patron)
 		for i = 0; i < list.count(fl)
 		{
 			do file.delete(list.str(fl, i))
@@ -141,6 +141,18 @@ module "Índice de DDM de un paquete:"
 			do pop_exception()
 			return 0
 		}
+	}
+
+	// La caché de modelos solo compara los archivos que se le pasan, no los que estos incluyen: al instalar se borra la
+	// del servicio (data/dbext/ddm/<paquete>), la del propio paquete (data/<paquete>/cache, como ventas/_lib/utilidad.dkh)
+	// y la de los formatos de impresión (data/formatos/cache, compartida: se regenera al primer uso)
+	v12ddm.clear_cache::pack
+	{
+		n = v12ddm.__clear_dir(@V12DDM_CACHE + "/" + pack, "*.json")
+		n = n + v12ddm.__clear_dir("data/" + pack + "/cache", "elements-*.json")
+		n = n + v12ddm.__clear_dir("data/" + pack + "/cache", "views-*.json")
+		n = n + v12ddm.__clear_dir("data/formatos/cache", "elements-*.json")
+		return n
 	}
 
 	// Paso del instalador. pack_dir: carpeta del paquete relativa a la raíz de Devkron; pack: su nombre (el de
