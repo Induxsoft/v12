@@ -1,0 +1,47 @@
+#include "dkli.dkh"
+#!
+/*
+	ddmindex.dkl — vuelve a llenar el índice de los DDM de consulta (sys_ddm_index de dbext) sin reinstalar.
+	Lo mismo que hace el instalador: v12.ddm.index.dk. Solo lee los .ddm y escribe en sys_ddm_index.
+		./dkl ddmindex "db=qname"                 todos los paquetes instalados que traen _ddm/
+		./dkl ddmindex "db=qname" "pack=ventas"   uno
+*/
+program "ddmindex"
+{
+	#include "functions.dkh"
+	#include "serialize.dkh"
+	#include "dbr.dkh"
+	#include "v12.ddm.index.dk"
+
+	ref args = commandline("=")
+	qn = trim(@@(args, "$db"))
+	pack = trim(@@(args, "$pack"))
+	if qn == ""
+	{
+		do print('Uso: ./dkl ddmindex "db=qname" ["pack=paquete"]')
+		do print("Sin pack, indexa todos los paquetes instalados en la base que traen la carpeta _ddm/.")
+		return
+	}
+	ve = v12ddm.engine_version()
+	if ve != "" && v12ddm.version_ok(ve, @V12DDM_MIN)
+	{
+		include "v12.ddm.engine.dk"
+	}
+	ref db = dbr.open(qn)
+	if not(dbr.is_open(db)) { do rise_error(99, "No fue posible abrir la conexión " + qn + ".") }
+	if pack != ""
+	{
+		if not(dir.exists(path.concat(pack, "_ddm"))) { do print("El paquete " + pack + " no tiene la carpeta _ddm/: no hay nada que indexar.") }
+		else { do v12ddm.index(db, pack, pack) }
+	}
+	else
+	{
+		n = v12ddm.index_all(db)
+		do print("\nPaquetes indexados: " + str(n))
+	}
+	do dbr.close(db)
+	exception
+	{
+		do print("No se indexó: " + last_error())
+	}
+}

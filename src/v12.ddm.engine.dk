@@ -1,0 +1,10 @@
+#include "dkli.dkh"
+#!
+// Cargador de elementos (dkl-ddm) para el índice de DDM: lo incluyen, en ejecución y solo con dkl-ddm 1.6.1 o superior,
+// v12.install.lib.dk y ddmindex.dkl. Un include en ejecución de element.loader.dkh suelto no compila: va dentro de un
+// module, en un archivo que empieza con dkli.dkh.
+module "Motor de elementos para el índice de DDM:"
+{
+	#include "element.loader.dkh"
+	#include "element.expr.dkh"
+}

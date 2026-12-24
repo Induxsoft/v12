@@ -499,6 +499,30 @@ if dir.exists(path_tasks)
     }
 }
 
+//#region Índice de los DDM de consulta (sys_ddm_index): solo si el paquete trae _ddm/ (o es dbext, que indexa los
+// paquetes ya instalados); nunca detiene la instalación
+if dir.exists(path.concat(dir.name(path_install),"_ddm")) || pack_name == "dbext"
+{
+    codeblock
+    {
+        include "v12.ddm.index.dk"
+        ddm_ver = v12ddm.engine_version()
+        if ddm_ver != "" && v12ddm.version_ok(ddm_ver,@V12DDM_MIN)
+        {
+            include "v12.ddm.engine.dk"
+        }
+        do reconnect(database,qname)
+        if dir.exists(path.concat(dir.name(path_install),"_ddm")) { do v12ddm.index(database,dir.name(path_install),pack_name) }
+        if pack_name == "dbext" { do v12ddm.index_all(database) }
+        exception
+        {
+            do print("\nINDEXANDO DDM DE CONSULTA: no se indexó (" + last_error() + ")")
+            do clear_exceptions()
+        }
+    }
+}
+//#endregion
+
 //establecer versión
 do set.version(database,pack_name,@null)
 

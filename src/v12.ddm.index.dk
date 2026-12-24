@@ -1,0 +1,246 @@
+#include "dkli.dkh"
+#!
+/*
+	v12.ddm.index.dk — índice de los DDM de consulta de un paquete (tabla sys_ddm_index de dbext).
+
+	Lo incluye v12.install.lib.dk solo si el paquete trae la carpeta _ddm/; sin ella la instalación no cambia. Carga cada
+	.ddm de _ddm/ por separado con el motor de elementos (dkl-ddm 1.6.1 o superior) y reemplaza los renglones del paquete:
+	un renglón por cada element, report y dashboard del modelo cargado que el propio archivo declara en su texto (lo que
+	le llega por #include se indexa en el archivo que lo declara). Borra la caché de modelos del servicio de dbext para
+	el paquete.
+
+	El índice copia, no interpreta: title y description son el title y la note declarados (vacíos si no se declararon;
+	un title igual al nombre es el que pone el motor cuando falta, y también va vacío).
+
+	Nunca detiene la instalación: sin sys_ddm_index (dbext anterior), sin dkl-ddm 1.6.1 o con un .ddm que no compila,
+	imprime el archivo y el motivo y sigue. Los renglones de un archivo que no compiló se conservan.
+*/
+module "Índice de DDM de un paquete:"
+{
+	@V12DDM_MIN = "1.6.1"
+	@V12DDM_CACHE = "data/dbext/ddm"
+
+	// a.b.c >= mínimo
+	v12ddm.version_ok::v, minimo
+	{
+		ref a = split(trim(v), ".")
+		ref b = split(minimo, ".")
+		for i = 0; i < 3
+		{
+			x = 0
+			y = 0
+			if i < list.count(a) { x = val(list.str(a, i)) }
+			if i < list.count(b) { y = val(list.str(b, i)) }
+			if x > y { return @true }
+			if x < y { return @false }
+		}
+		return @true
+	}
+
+	// Versión instalada de dkl-ddm (dkl-ddm.version en la raíz de Devkron); "" si no está
+	v12ddm.engine_version::
+	{
+		if not(file.exists("dkl-ddm.version")) { return "" }
+		return trim(replace(file.rtext("dkl-ddm.version"), "\r\n", ""))
+	}
+
+	// Nombres que el archivo declara en su texto: líneas que empiezan con element, document, report o dashboard y la
+	// primera cadena entre comillas. Se cruzan con el modelo cargado; una referencia (report … of element "x") no cuenta.
+	v12ddm.declared::txt
+	{
+		new D {}
+		ref ls = split(replace(txt, "\r", ""), "\n")
+		for i = 0; i < list.count(ls)
+		{
+			s = trim(replace(list.str(ls, i), "\t", " "))
+			if findstr(s, 'element "') == 0 || findstr(s, 'document "') == 0 || findstr(s, 'report "') == 0 || findstr(s, 'dashboard "') == 0
+			{
+				p = findstr(s, '"')
+				r = substring(s, p + 1, length(s) - p - 1)
+				q = findstr(r, '"')
+				if q > 0 { D<substring(r, 0, q)>: 1 }
+			}
+		}
+		return D
+	}
+
+	// title tal cual: el motor pone el nombre a un informe o tablero sin title; entonces va vacío
+	v12ddm.row::name, kind, pack, title, description, action, f
+	{
+		if title == name { title = "" }
+		new r {}
+		r<"name">: name
+		r<"kind">: kind
+		r<"pack_id">: pack
+		r<"title">: title
+		r<"description">: description
+		r<"action">: action
+		r<"file">: f
+		return r
+	}
+
+	// Renglones de un archivo (ruta relativa a la raíz de Devkron): lo que el modelo cargado trae y el archivo nombra
+	v12ddm.file_rows::f, pack, &rows
+	{
+		ref D = v12ddm.declared(file.rtext(f))
+		ref S = elem.compile(f)
+		ref V = elem.views.compile(f, S)
+		n = 0
+		ref es = @@(S, "&elements")
+		ref ks = list.create_from_fields(es)
+		for i = 0; i < list.count(ks)
+		{
+			name = list.str(ks, i)
+			ref E = @@(es, "&" + name)
+			if field.exist(D, name) && not(@@(E, "#abstract"))
+			{
+				do list.add(rows, v12ddm.row(name, "element", pack, @@(E, "$title"), @@(E, "$note"), @@(E, "$operations/list/action"), f))
+				n = n + 1
+			}
+		}
+		ref rs = @@(V, "&reports")
+		ref ks = list.create_from_fields(rs)
+		for i = 0; i < list.count(ks)
+		{
+			name = list.str(ks, i)
+			if field.exist(D, name)
+			{
+				ref R = @@(rs, "&" + name)
+				do list.add(rows, v12ddm.row(name, "report", pack, @@(R, "$title"), @@(R, "$note"), @@(R, "$action"), f))
+				n = n + 1
+			}
+		}
+		ref ds = @@(V, "&dashboards")
+		ref ks = list.create_from_fields(ds)
+		for i = 0; i < list.count(ks)
+		{
+			name = list.str(ks, i)
+			if field.exist(D, name)
+			{
+				ref B = @@(ds, "&" + name)
+				do list.add(rows, v12ddm.row(name, "dashboard", pack, @@(B, "$title"), @@(B, "$note"), @@(B, "$action"), f))
+				n = n + 1
+			}
+		}
+		return n
+	}
+
+	// Quita los archivos de caché de modelos del servicio de dbext para el paquete
+	v12ddm.clear_cache::pack
+	{
+		d = @V12DDM_CACHE + "/" + pack
+		if not(dir.exists(d)) { return 0 }
+		ref fl = list.files(d, "*.json")
+		for i = 0; i < list.count(fl)
+		{
+			do file.delete(list.str(fl, i))
+		}
+		return list.count(fl)
+		exception
+		{
+			do pop_exception()
+			return 0
+		}
+	}
+
+	// Paso del instalador. pack_dir: carpeta del paquete relativa a la raíz de Devkron; pack: su nombre (el de
+	// sys_packs). Devuelve los renglones escritos (-1 si no se indexó); nunca lanza un error.
+	v12ddm.index::&db, pack_dir, pack
+	{
+		dir_ddm = replace(path.concat(pack_dir, "_ddm"), "\\", "/")
+		do print("\nINDEXANDO DDM DE CONSULTA (" + dir_ddm + "/)")
+		ve = v12ddm.engine_version()
+		if ve == "" || not(v12ddm.version_ok(ve, @V12DDM_MIN))
+		{
+			do print("- No se indexó: requiere dkl-ddm " + @V12DDM_MIN + " o superior (instalado: " + ifstr(ve == "", "ninguno", ve) + ")")
+			return -1
+		}
+		hay = @true
+		codeblock
+		{
+			do dbr.num(db, "SELECT COUNT(*) FROM sys_ddm_index WHERE 1 = 0", @null)
+			exception
+			{
+				do pop_exception()
+				hay = @false
+			}
+		}
+		if not(hay)
+		{
+			do print("- No se indexó: la base no tiene la tabla sys_ddm_index (requiere dbext 1.7.0 o superior)")
+			return -1
+		}
+		ref rows = list.create()
+		fallidos = ""
+		ref fl = list.files(dir_ddm, "*.ddm")
+		for i = 0; i < list.count(fl)
+		{
+			f = dir_ddm + "/" + file.name(list.str(fl, i))
+			n = 0
+			bien = @true
+			codeblock
+			{
+				n = v12ddm.file_rows(f, pack, rows)
+				exception
+				{
+					m = last_error()
+					do pop_exception()
+					bien = @false
+					fallidos = fallidos + ifstr(fallidos == "", "", ",") + f
+					do print("- " + f + ": no se indexó (" + trim(replace(m, "\n", " ")) + ")")
+				}
+			}
+			if bien { do print("- " + f + ": " + str(n)) }
+		}
+		new p {}
+		p<"pack">: pack
+		p<"fallidos">: fallidos
+		do dbr.begin(db)
+		do dbr.execute(db, "DELETE FROM sys_ddm_index WHERE pack_id = @pack AND FIND_IN_SET(`file`, @fallidos) = 0", p)
+		for i = 0; i < list.count(rows)
+		{
+			do dbr.execute(db, "INSERT INTO sys_ddm_index (`name`, kind, pack_id, title, description, `action`, `file`) VALUES (@name, @kind, @pack_id, @title, @description, @action, @file) AS n ON DUPLICATE KEY UPDATE kind = n.kind, pack_id = n.pack_id, title = n.title, description = n.description, `action` = n.`action`, `file` = n.`file`", list.obj(rows, i))
+		}
+		do dbr.commit(db)
+		do v12ddm.clear_cache(pack)
+		do print("- Renglones en el índice: " + str(list.count(rows)))
+		return list.count(rows)
+		exception
+		{
+			m = last_error()
+			do pop_exception()
+			codeblock
+			{
+				do dbr.rollback(db)
+				exception { do pop_exception() }
+			}
+			do print("- No se indexó: " + trim(replace(m, "\n", " ")))
+			return -1
+		}
+	}
+
+	// Todos los paquetes instalados en la base (sys_packs) que traen _ddm/. Lo llama el instalador de dbext, para que un
+	// paquete instalado antes que el índice no espere a su siguiente schema_ver, y se puede llamar a mano (ddmindex.dkl).
+	// Devuelve cuántos paquetes indexó; nunca lanza un error.
+	v12ddm.index_all::&db
+	{
+		ref t = dbr.table(db, "SELECT pack FROM sys_packs ORDER BY pack", @null)
+		n = 0
+		for i = 0; i < table.rows(t)
+		{
+			p = trim(cell.str(t, i, 0))
+			if p != "" && dir.exists(path.concat(p, "_ddm"))
+			{
+				if v12ddm.index(db, p, p) >= 0 { n = n + 1 }
+			}
+		}
+		return n
+		exception
+		{
+			m = last_error()
+			do pop_exception()
+			do print("\nINDEXANDO DDM DE CONSULTA: no se indexaron los paquetes instalados (" + trim(replace(m, "\n", " ")) + ")")
+			return 0
+		}
+	}
+}
