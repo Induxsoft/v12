@@ -250,7 +250,7 @@ module
                                 align = ifstr(field.exist(opt,"align"), @@(opt,"$align"), @@(opt,"$textalign"))
                                 format = ifstr(parse.bool(@@(opt,"$format")), "true", "false")
                                 thousandssep = ifstr(parse.bool(@@(opt,"$thousandssep")), "true", "false")
-                                decs = if(@@(opt,"#decs") <= 0, 1, @@(opt,"#decs"))
+                                decs = if(field.exist(opt,"decs") && @@(opt,"#decs") >= 0, @@(opt,"#decs"), 1) // 0 es válido: enteros con separador de miles
                                 prefix = @@(opt,"$prefix")
                                 sufix = @@(opt,"$sufix")
                                 class = trim(@@(opt,"$class") +" "+ ifstr(parse.bool(@@(opt,"no-print")), "no-print", ""))
