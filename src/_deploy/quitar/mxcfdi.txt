@@ -1,0 +1,8 @@
+mxcfdi/config/form.dk
+mxcfdi/config/list.dk
+mxcfdi/emision/list.dk
+mxcfdi/factglobal/list.dk
+mxcfdi/loadcfdi/det-compra.dkl
+mxcfdi/loadcfdi/det-gasto.dkl
+mxcfdi/mxcfdi_rfc/form.dk
+mxcfdi/mxcfdi_rfc/list.dk

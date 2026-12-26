@@ -1,0 +1,13 @@
+efectivo/banco/form.dk
+efectivo/banco/list.dk
+efectivo/chequera/form.dk
+efectivo/chequera/list.dk
+efectivo/movcuenta/cxp.deposito.dk
+efectivo/movcuenta/cxp.movcuenta.dk
+efectivo/movcuenta/cxp.retiro.dk
+efectivo/movcuenta/cxp.traspaso.dk
+efectivo/movcuenta/html.selects.dk
+efectivo/reports/_vista.dk
+efectivo/reports/movimientos.dk
+efectivo/reports/saldo.conciliado.dk
+efectivo/reports/saldos.a.fecha.dk

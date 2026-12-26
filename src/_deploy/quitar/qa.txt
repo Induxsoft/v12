@@ -1,0 +1,10 @@
+qa/prj_item_tpy/form.dk
+qa/project/form.dk
+qa/project/list.dk
+qa/project_tpy/form.dk
+qa/project_tpy/list.dk
+qa/project_tpy/struct.list.dk
+qa/qa_issue_tpy/form.dk
+qa/qa_issue_tpy/list.dk
+qa/qa_proj_member/form.dk
+qa/qa_proj_member/list.dk

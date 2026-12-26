@@ -1,0 +1,12 @@
+compras/_static/js/compras.js
+compras/doc_compra/form.dk
+compras/doc_compra/list.dk
+compras/doc_procesos/doc.cancelar.dk
+compras/doc_procesos/doc.procesar.dk
+compras/reports/_vista.dk
+compras/reports/compras.brutas.por.proveedor.dk
+compras/reports/compras.netas.totales.dk
+compras/reports/compras.por.facturar.dk
+compras/reports/compras.por.linea.dk
+compras/reports/compras.por.proveedor.dk
+compras/reports/devoluciones.por.proveedor.dk

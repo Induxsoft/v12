@@ -1,0 +1,14 @@
+cntman/cnt_blog/form.dk
+cntman/cnt_blog/list.dk
+cntman/cnt_curso/list.dk
+cntman/cnt_faq/form.dk
+cntman/cnt_faq/list.dk
+cntman/cnt_leadpass/list.dk
+cntman/cnt_post/list.dk
+cntman/cnt_ruta/list.dk
+cntman/cnt_suscr/form.dk
+cntman/cnt_suscr/list.dk
+cntman/cnt_tag/form.dk
+cntman/cnt_tag/list.dk
+cntman/cnt_topic/form.dk
+cntman/cnt_topic/list.dk

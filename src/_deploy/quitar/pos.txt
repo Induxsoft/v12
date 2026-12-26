@@ -1,0 +1,12 @@
+pos/_common/list.dk
+pos/caja/caja.dkl
+pos/caja/form.dk
+pos/caja/list.dk
+pos/cajero/cajero.dk
+pos/cajero/form.dk
+pos/cajero/list.dk
+pos/cardcaller/form.dk
+pos/cardcaller/list.dk
+pos/tarjetacredito/form.dk
+pos/tarjetacredito/list.dk
+pos/tarjetacredito/tarjetacredito.dkl

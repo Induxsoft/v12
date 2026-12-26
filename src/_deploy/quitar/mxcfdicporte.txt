@@ -1,0 +1,3 @@
+mxcfdicporte/_lib/externas.ddm
+mxcfdicporte/_lib/ganchos.dkh
+mxcfdicporte/_lib/mxcfdicporte.elementos.ddm

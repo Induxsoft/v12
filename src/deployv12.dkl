@@ -345,6 +345,139 @@ program "Deployment"
         }
     }
 
+    // ---- Archivos que el paquete ya no trae (bandeja 20261225-2195) ----
+    // Descomprimir encima no borra lo que la versión nueva quitó: en una entidad de crudl, un model.dk viejo junto a un
+    // controller.dk nuevo (o al revés, tras una reversa) se incluyen los dos y la pantalla falla. Tras desplegar cada zip
+    // se guarda su lista de archivos en <fuente>/<zip>.files; en el siguiente despliegue, lo que estaba en la lista
+    // anterior y ya no viene se aparta a <fuente>/_quitados/<zip>/<fecha>/ (se puede devolver). Sin lista anterior (el
+    // primer despliegue con esta versión) se usa _deploy/quitar/<zip>.txt, que trae el paquete v12 (núcleo, se despliega
+    // antes). Nunca se aparta un archivo que trae el zip nuevo ni uno de la lista de otro zip de la misma fuente.
+
+    listar.carpeta::carpeta,base,&lista
+    {
+        ref fs=dir.archivos(carpeta)
+        for i=0;i<list.count(fs)
+        {
+            f=replace(list.str(fs,i),"\\","/")
+            do list.addstr(lista,substring(f,length(base)+1,length(f)-length(base)-1))
+        }
+        ref ds=dir.carpetas(carpeta)
+        for i=0;i<list.count(ds)
+        {
+            do listar.carpeta(list.str(ds,i),base,lista)
+        }
+        return list.count(lista)
+    }
+
+    zip.archivos::zip_file
+    {
+        ref l=list.create()
+        tmp=path.concat(@md5_repo,"_lista")
+        if dir.exists(tmp) { do dir.rdelete(tmp,@true) }
+        do dir.ensure(tmp)
+        do unzip(zip_file,tmp,@true)
+        n=listar.carpeta(tmp,replace(tmp,"\\","/"),l)
+        do dir.rdelete(tmp,@true)
+        return l
+        exception
+        {
+            do clear_exceptions()
+            ref v=list.create()
+            return v
+        }
+    }
+
+    leer.lista::archivo
+    {
+        ref l=list.create()
+        if not(file.exists(archivo)) { return l }
+        ref ps=split(replace(file.rtext(archivo),"\r",""),"\n")
+        for i=0;i<list.count(ps)
+        {
+            x=trim(list.str(ps,i))
+            if x!="" { do list.addstr(l,x) }
+        }
+        return l
+    }
+
+    llave.ruta::x
+    {
+        return replace(replace(x,"\\","/"),"/","|")
+    }
+
+    apartar.uno::x,destino
+    {
+        do dir.ensure(dir.name(destino))
+        do file.mover(x,destino,@true)
+        return 1
+        exception
+        {
+            do print("\tNo se pudo apartar "+x+": "+last_error())
+            do clear_exceptions()
+            return 0
+        }
+    }
+
+    quitar.sobrantes::zip_file,&nuevos
+    {
+        zname=file.justname(zip_file)
+        f_files=path.concat(@md5_repo,zname+".files")
+        f_cand=f_files
+        if not(file.exists(f_files)) { f_cand=path.concat("_deploy/quitar",zname+".txt") }
+        ref cand=leer.lista(f_cand)
+        ref sn=record.create()
+        texto=""
+        for i=0;i<list.count(nuevos)
+        {
+            x=list.str(nuevos,i)
+            k=llave.ruta(x)
+            sn<k>:1
+            if x!="pack.manifest" { texto=texto+x+"\n" }
+        }
+        ref otros=record.create()
+        ref fs=dir.archivos(@md5_repo)
+        for i=0;i<list.count(fs)
+        {
+            f=list.str(fs,i)
+            if length(f)>6
+            {
+                if substring(f,length(f)-6,6)==".files" && file.justname(f)!=zname
+                {
+                    ref lo=leer.lista(f)
+                    for j=0;j<list.count(lo)
+                    {
+                        k=llave.ruta(list.str(lo,j))
+                        otros<k>:1
+                    }
+                }
+            }
+        }
+        bk=path.concat(path.concat(path.concat(@md5_repo,"_quitados"),zname),replace(str(ndatetime.now()),".","-"))
+        n=0
+        for i=0;i<list.count(cand)
+        {
+            x=list.str(cand,i)
+            k=llave.ruta(x)
+            seguro=not(contains(x,"..")) && substring(x+" ",0,1)!="/" && x!="pack.manifest"
+            if seguro && not(field.exist(sn,k)) && not(field.exist(otros,k))
+            {
+                if file.exists(x)
+                {
+                    n=n+apartar.uno(x,path.concat(bk,x))
+                }
+            }
+        }
+        if n>0 { do print("Apartados "+str(n)+" archivos que "+zname+" ya no trae (en "+bk+").") }
+        do file.wtext(f_files,texto)
+        return n
+        exception
+        {
+            do print("Aviso: no se revisaron los archivos que "+file.name(zip_file)+" ya no trae: "+last_error())
+            do clear_exceptions()
+            return 0
+        }
+    }
+
     visitar::zip
     {
         // Recorrido en profundidad: deja las dependencias antes que quien las requiere y conserva el orden recibido
@@ -583,6 +716,7 @@ program "Deployment"
         if not(file.exists(temp_file)) { do descargar(url,temp_file) }
         do print("Descomprimiendo "+file.name(temp_file)+"...")
         if file.exists("pack.manifest") { do file.delete("pack.manifest") }
+        ref nuevos=zip.archivos(temp_file)
         err_zip=extraer.zip(temp_file,"./")
         if err_zip!="" { do rise_error(1,"no se pudo descomprimir "+file.name(temp_file)+":\n"+err_zip) }
         if file.exists("pack.manifest") 
@@ -591,6 +725,7 @@ program "Deployment"
             do file.delete("pack.manifest")
         }
         else { do print("Paquete sin manifiesto.") }
+        if list.count(nuevos)>0 { do quitar.sobrantes(temp_file,nuevos) }
 
         do print("Desplegado.")
         //do file.delete(temp_file)

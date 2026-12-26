@@ -1,0 +1,2 @@
+recurent/_modules/rr_tipo_movimiento/list.dk
+recurent/_modules/rr_tipo_plan/form.dk

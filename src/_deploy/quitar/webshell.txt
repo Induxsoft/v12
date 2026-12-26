@@ -1,0 +1,2 @@
+webshell/cfgfpage/form.dk
+webshell/cfgfpage/list.dk

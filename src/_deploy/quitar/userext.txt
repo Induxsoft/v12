@@ -1,0 +1,4 @@
+userext/secrets/form.dk
+userext/secrets/list.dk
+userext/usrclient/form.dk
+userext/usrclient/list.dk

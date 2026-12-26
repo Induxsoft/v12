@@ -1,0 +1,8 @@
+alibeb/_static/js/linea.js
+alibeb/_static/js/main.js
+alibeb/_static/js/recetas.js
+alibeb/alibeb_lineas/form.dk
+alibeb/alibeb_lineas/list.dk
+alibeb/alibeb_recetas/form.dk
+alibeb/alibeb_recetas/lib.dk
+alibeb/alibeb_recetas/list.dk

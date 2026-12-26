@@ -1,0 +1,2 @@
+pim/pim_event_type_notif/list.dk
+pim/pim_events_type/list.dk

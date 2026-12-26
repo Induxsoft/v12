@@ -1,0 +1,8 @@
+catcars/compatibilidad/form.dk
+catcars/compatibilidad/list.dk
+catcars/marca/form.dk
+catcars/marca/list.dk
+catcars/modelo/form.dk
+catcars/modelo/list.dk
+catcars/version/form.dk
+catcars/version/list.dk

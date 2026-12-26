@@ -1,0 +1,7 @@
+mpi/_static/js/main.js
+mpi/_static/js/producto.js
+mpi/linea/form.dk
+mpi/linea/list.dk
+mpi/producto/form.dk
+mpi/producto/lib.dk
+mpi/producto/list.dk

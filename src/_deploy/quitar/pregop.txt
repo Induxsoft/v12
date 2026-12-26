@@ -1,0 +1,6 @@
+pregop/editor/config.dk
+pregop/reportes/_vista.dk
+pregop/reportes/compromisos.dk
+pregop/reportes/movimientos.dk
+pregop/reportes/presupuesto.real.dk
+pregop/reportes/seguimiento.dk

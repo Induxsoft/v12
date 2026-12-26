@@ -1,0 +1,5 @@
+prodserv/_static/js/mas_precios.js
+prodserv/_static/js/producto.js
+prodserv/mas_precios/form.dk
+prodserv/producto/form.dk
+prodserv/producto/list.dk

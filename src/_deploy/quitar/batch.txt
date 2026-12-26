@@ -1,0 +1,2 @@
+batch/jobsgroup/form.dk
+batch/jobsgroup/list.dk

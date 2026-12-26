@@ -1,0 +1,5 @@
+orgcat/_lib/query_list.dk
+orgcat/_static/js/lincc.js
+orgcat/_static/js/prodcc.js
+orgcat/grupos/form.dk
+orgcat/grupos/list.dk
