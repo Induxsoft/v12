@@ -107,6 +107,141 @@ Exist_globalvars::&database
     return @false
 }
 #!
+/*
+    A12 (bases que vienen de R5). dbm.installModel compara el paquete contra el último modelo guardado en sys_model_log.
+    r5iv12 termina con dbm.inferModel, que guarda encima un modelo inferido de toda la base. La inferencia no da las
+    mismas marcas que declaran los .ddm (MySQL dice PRI de un único no nulo en una tabla sin llave primaria, la llave
+    pierde su isUnique, y otras), así que el paquete sale «incompatible» sin que nada haya cambiado en la base.
+    Aquí, solo si hay un modelo inferido DESPUÉS de la primera instalación de un paquete, se devuelven al modelo guardado
+    las marcas isKey, isUnique, isRequired e isAutoIncrement de cada columna como las declaró el último paquete que la
+    instaló con éxito. Tipos y tamaños no se tocan (quedan los de la base real: nunca se reduce nada). Es aditivo:
+    no toca tablas ni columnas, solo agrega un renglón a sys_model_log, y solo si hay algo que corregir.
+    Sin modelo inferido encima (o fuera de MySQL) no hace nada.
+*/
+concilia_modelo_inferido::qn,fuente
+{
+    if dbm.eng() != "MY_SQL" { return 0 }
+    ref cdb = dbr.open(qn)
+    // dbm.eng() vale MY_SQL si nadie lo fijó: se mira también el motor de la conexión
+    ref cinfo = dba.getconnection(dbr.full_qname(cdb))
+    if @@(cinfo,"$Engine") != "MY_SQL"
+    {
+        do dbr.close(cdb)
+        return 0
+    }
+    primero = dbr.num(cdb,"SELECT IFNULL(MIN(sys_pk),0) FROM sys_model_log WHERE source LIKE '%.ddm';",@null)
+    inferido = 0
+    if primero > 0
+    {
+        new pp
+        {
+            @"p": primero
+        }
+        inferido = dbr.num(cdb,"SELECT IFNULL(MAX(sys_pk),0) FROM sys_model_log WHERE sys_pk > @p AND source NOT LIKE '%.ddm%' AND analisys = '{}' AND install = model;",pp)
+    }
+    if inferido == 0
+    {
+        do dbr.close(cdb)
+        return 0
+    }
+
+    texto = trim(dbr.str(cdb,"SELECT IFNULL((SELECT model FROM sys_model_log WHERE model IS NOT NULL ORDER BY sys_pk DESC LIMIT 1),'') AS m",@null))
+    if texto == "" || texto == "{}"
+    {
+        do dbr.close(cdb)
+        return 0
+    }
+    ref guardado = from.json(texto)
+    ref tablas_g = record.caseinsensitive(@@(guardado,"&tables"))
+
+    // Última declaración de cada columna: los .ddm instalados con éxito, del más viejo al más nuevo
+    ref decl = record.create()
+    ref filas = dbr.list(cdb,"SELECT sys_pk FROM sys_model_log WHERE source LIKE '%.ddm' AND success = 1 ORDER BY sys_pk;",@null)
+    for i = 0; i < list.count(filas)
+    {
+        new pf
+        {
+            @"p": @@(list.obj(filas,i),"#sys_pk")
+        }
+        ref inst = from.json(dbr.str(cdb,"SELECT install FROM sys_model_log WHERE sys_pk = @p;",pf))
+        ref tablas_d = ifnull(@@(inst,"&tables"),record.create())
+        ref lt = list.create_from_fields(tablas_d)
+        for j = 0; j < list.count(lt)
+        {
+            t = list.str(lt,j)
+            ref cols_d = ifnull(@@(tablas_d,"&"+t+"/columns"),record.create())
+            ref lc = list.create_from_fields(cols_d)
+            for k = 0; k < list.count(lc)
+            {
+                c = list.str(lc,k)
+                decl<tolower(t)+"|"+tolower(c)+"*">: @@(cols_d,"&"+c)
+            }
+        }
+    }
+    do dbr.close(cdb)
+
+    ref marcas = split("isKey,isUnique,isRequired,isAutoIncrement",",")
+    cambios = 0
+    ref lt = list.create_from_fields(tablas_g)
+    for i = 0; i < list.count(lt)
+    {
+        t = list.str(lt,i)
+        ref cols_g = ifnull(@@(tablas_g,"&"+t+"/columns"),record.create())
+        ref lc = list.create_from_fields(cols_g)
+        for k = 0; k < list.count(lc)
+        {
+            c = list.str(lc,k)
+            ref col_d = @@(decl,"&"+tolower(t)+"|"+tolower(c))
+            if not(isnull(col_d))
+            {
+                ref col_g = @@(cols_g,"&"+c)
+                for m = 0; m < list.count(marcas)
+                {
+                    f = list.str(marcas,m)
+                    vd = @@(col_d,"#"+f)
+                    if vd != @@(col_g,"#"+f)
+                    {
+                        do print("Modelo inferido: "+t+"."+c+" "+f+" "+str(@@(col_g,"#"+f))+" -> "+str(vd))
+                        if vd == 0 { do field.remove(col_g,f) }
+                        else { col_g<f>: vd }
+                        cambios = cambios + 1
+                    }
+                }
+            }
+        }
+    }
+
+    if cambios > 0
+    {
+        new fila
+        {
+            @"sys_pk": 0
+            @"sys_guid": uuid()
+            @"sys_dtcreated*": now()
+            @"sys_timestamp*": now()
+            @"source": fuente + " (concilia el modelo inferido)"
+            @"install": "{}"
+            @"analisys": "{}"
+            @"compatible": @true
+            @"success": @true
+            @"model": to.json(guardado)
+        }
+        ref cdb = dbr.open(qn)
+        do dbr.insert(cdb,"sys_model_log",fila)
+        do dbr.close(cdb)
+        do print("Modelo inferido: "+str(cambios)+" marcas devueltas a como las declararon los paquetes")
+    }
+    return cambios
+
+    exception
+    {
+        do print("Modelo inferido: no se pudo conciliar: "+last_error())
+        do clear_exceptions()
+        if isset("cdb") { if dbr.is_open(cdb) { do dbr.close(cdb) } }
+        return 0
+    }
+}
+#!
 // PREPARACIÓN DE VARIABLES
 ref args = commandline("=")
 src = _get(@_run_settings,"$SourceCodeFile")
@@ -203,7 +338,8 @@ for i = 0; i < @count(file_model_install_exception)
 
 //finaliza 
 do print("\nINSTALANDO MODELO")
-if not(dbm.installModel(database,model_name,data_model)) { do rise_error(99,"No se instaló el modelo") }
+do concilia_modelo_inferido(qname,model_name)
+if not(dbm.installModel(database,model_name,data_model)) { do rise_error(99,"No se instaló el modelo del paquete "+pack_name+": incompatibilidades o error de DDL, el detalle está arriba") }
 
 do reconnect(database,qname)
 
@@ -250,7 +386,32 @@ if dir.exists(path_initial_data) && list.count(@files_to_import) > 0
         {
             ref CsvData = CsvRead(file,"")
             table_name = file.justname(file)
+            // T041: los datos iniciales pisan las filas con sys_recver 0 o nulo (bloques heredados de R5, V10 o
+            // MaxiComercio que no se han usado desde V12) y regresaban FUltimo a 0. Es un contador: no debe bajar.
+            ref folios_antes = list.create()
+            if tolower(table_name) == "blockdocumentos"
+            {
+                codeblock
+                {
+                    ref folios_antes = dbr.list(database,"SELECT Sys_PK AS pk, COALESCE(FUltimo,0) AS v FROM blockdocumentos WHERE COALESCE(FUltimo,0) > 0",@null)
+                    exception { do clear_exceptions() }
+                }
+            }
             do dbr.vars.ImportList(database,CsvData,table_name)
+            for j = 0; j < list.count(folios_antes)
+            {
+                ref fa = list.obj(folios_antes,j)
+                new pfa
+                {
+                    @"pk": @@(fa,"#pk")
+                    @"v": @@(fa,"#v")
+                }
+                if dbr.num(database,"SELECT COUNT(*) FROM blockdocumentos WHERE Sys_PK = @pk AND (FUltimo IS NULL OR FUltimo < @v)",pfa) > 0
+                {
+                    do dbr.execute(database,"UPDATE blockdocumentos SET FUltimo = @v WHERE Sys_PK = @pk AND (FUltimo IS NULL OR FUltimo < @v)",pfa)
+                    do print("- blockdocumentos: FUltimo del bloque "+str(@@(fa,"#pk"))+" se conserva en "+str(@@(fa,"#v"))+" (T041)")
+                }
+            }
         }
     }
 }
@@ -532,8 +693,17 @@ if dbr.is_open(database){ do dbr.close(database) }
 
 exception
 {
+    err_inst = last_error()
     if isset("database") {
         if dbr.is_open(database){ do dbr.close(database) }
     }
-    do print(last_error())
+    do print(err_inst)
+    // Para installv12: deja el error en un archivo de marca (temporal, por la ruta de este install.dkl). Sin cambiar
+    // lo que sigue: el resto del install.dkl del paquete corre como antes.
+    codeblock
+    {
+        do _map_function(-1,"System.IO.Path","GetTempPath","inst.temp","void","$")
+        do file.wtext(path.concat(inst.temp(),"installv12-"+md5(_get(@_run_settings,"$SourceCodeFile"))+".err"),err_inst)
+        exception { do clear_exceptions() }
+    }
 }

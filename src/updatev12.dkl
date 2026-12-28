@@ -108,7 +108,16 @@ module ""
 
         cmd = ftext('installv12 db="#<qname>" packs="#<packs>" from="#<src_url>" cat="#<cat_f>" -hide-log')
         res=_exec(@devkron,cmd,@true,@exec_timeout,@false)
+        // _exec no da el código de salida: installv12 deja la línea «installv12: ERROR en …» si un paquete no se instaló
+        if findstr(res,"installv12: ERROR")>=0
+        {
+            do Log(res)
+            do Log(">> ERROR: no se instaló "+packs+"; su schema_ver no sube (detalle arriba)")
+            if @paquetes_con_error!="" { @paquetes_con_error=@paquetes_con_error+", " }
+            @paquetes_con_error=@paquetes_con_error+packs
+        }
     }
+    @paquetes_con_error=""
     ref @buffer=text.create()
     Log::txt
     {
@@ -498,9 +507,12 @@ module ""
         do Log("Error ocurrido: "+last_error())
     }
 
+    if @paquetes_con_error!="" { do Log("RESULTADO: ERROR, no se instalaron: "+@paquetes_con_error) }
+
     if isset("@context"){@context<"status">:"finished"}
     
     if isset("db"){do dbr.close(db)}
 
     do saveLog(@path_log)
+    if @paquetes_con_error!="" && not(isset("@context")) { do rise_error(99,"updatev12: no se instalaron: "+@paquetes_con_error) }
 }

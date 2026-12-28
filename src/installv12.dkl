@@ -515,19 +515,53 @@ program "InstallV12"
     }
 
     do print("")
+    do _map_function(-1,"System.IO.Path","GetTempPath","inst.temp","void","$")
+    @fallidos=""
     for i=0;i<@count(lista_programas)
     {
         file=list.str(lista_programas,i)
         do _set(@_run_settings,"SourceCodeFile",file)
         do print(file)
         do print("===================================")
-        do runscript(file,"_run_settings",@_run_settings)
+        // v12.install.lib.dk deja aquí el error si el paquete no se instaló (su exception final lo imprime y sigue)
+        marca=path.concat(inst.temp(),"installv12-"+md5(file)+".err")
+        if file.exists(marca) { do file.delete(marca) }
+        error_paquete=""
+        codeblock
+        {
+            do runscript(file,"_run_settings",@_run_settings)
+            exception
+            {
+                error_paquete=last_error()
+                do clear_exceptions()
+            }
+        }
+        if file.exists(marca)
+        {
+            error_paquete=trim(file.rtext(marca))
+            do file.delete(marca)
+        }
+        if error_paquete!=""
+        {
+            // Como antes, se sigue con los demás paquetes; al final se sale con error y se dice cuáles fallaron
+            do print("installv12: ERROR en "+file+": "+error_paquete)
+            if @fallidos!="" { @fallidos=@fallidos+", " }
+            @fallidos=@fallidos+file
+        }
         do print("")
+    }
+    if @fallidos!=""
+    {
+        do print("installv12: ERROR, no se instalaron: "+@fallidos)
+        do rise_error(99,"installv12: no se instalaron: "+@fallidos)
     }
 
     
     exception
     {
-        do print_error(last_error())
+        err=last_error()
+        // Paquetes que no se instalaron: se sale con código 1 (dkl con error no manejado), sin la ayuda de uso
+        if findstr(err,"installv12: no se instalaron")>=0 { do rise_error(99,err) }
+        do print_error(err)
     }
 }
