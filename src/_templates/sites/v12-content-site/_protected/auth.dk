@@ -17,6 +17,56 @@ program
 
 	include path.concat(base_path,@auth.idp)
 
+	// ---- Sesión obligatoria para el código de los paquetes ----
+	// Las rutas /{paquete}/_services/ y /!/{paquete}/ no son archivos del sitio: más abajo createObjectInfo no
+	// los encuentra y se abandonaba la revisión, así que se atendían sin sesión. Aquí se revisa el archivo que
+	// se va a ejecutar (document_path, ya resuelto por el enrutamiento) y no la URL.
+	// Lo que deba ser público se agrega a estas listas y debe validar sus propias credenciales.
+
+	// Servicios que no usan la sesión de V12 (ruta exacta del archivo, en minúsculas)
+	svc_publicos="mxcfdi/_services/pos/index.dkl,pos/_services/rmt/index.dkl,pos/_services/sync/minipos-v1.dkl,pos/_services/sync-v12/index.dkl,vendesk/_services/leadbychat.dkl,vendesk/_services/addiaelog.dkl"
+	// Programas de /!/{paquete}/{programa}/ que no usan la sesión de V12
+	prg_publicos="webshell/print-view,dbext/formato-pdf,dbext/ddm,batch/jobs"
+	// Paquetes completos: sise compara el token de cada integración
+	pks_publicos="sise"
+	// Páginas de inicio (muestran el formulario de acceso)
+	pag_publicas="webshell/index.dkl,webshell/frontpage.dkl"
+	// Explorador de archivos: revisa los privilegios de cada recurso, también para el visitante sin sesión
+	pks_con_privs="fso,fileman,monaco"
+
+	doc=tolower(replace(@@(@http_request,"$document_path"),"\\","/"))
+	sitio=tolower(replace(base_path,"\\","/"))
+	if contains("/"+doc+"/","/../") { do rise_error(403,"No autorizado (Forbidden)") }
+
+	es_servicio=contains("/"+doc,"/_services/")
+	es_programa=file.extension(doc)==".dkl" && findstr(doc,sitio+"/")!=0
+
+	if es_servicio || es_programa
+	{
+		pack=list.str(split(doc,"/"),0)
+		// Los archivos de datos y adjuntos nunca se ejecutan
+		if pack=="data" { do rise_error(403,"No autorizado (Forbidden)") }
+
+		publico=@false
+		if es_servicio { publico=isanyword(doc,svc_publicos) }
+		else
+		{
+			publico=isanyword(doc,pag_publicas) || isanyword(pack,pks_con_privs) || isanyword(pack,pks_publicos)
+			if not(publico) && doc==pack+"/entry-point.dkl"
+			{
+				publico=isanyword(pack+"/"+tolower(@@(@http_context,"$request/get/_program")),prg_publicos)
+			}
+		}
+
+		if not(publico) && (@@(@http_context,"$session/user/ids")=="" || @@(@http_context,"$session/user/uid")=="")
+		{
+			aviso=path.concat(path.concat(base_path,@dklfso_protected_dir),"sin-sesion.dkl")
+			if not(file.exists(aviso)) { do rise_error(401,"Debe iniciar sesión (Unauthorized)") }
+			@http_request<"document_path">:aviso
+			return
+		}
+	}
+
 	//Recuperar manifiesto de privilegios del recurso solicitado
 	
 	do _map_function(_import_library("System.Net.dll"),"System.Net.WebUtility","UrlDecode","net.urldecode","System.String","$")

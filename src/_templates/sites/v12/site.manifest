@@ -4,11 +4,13 @@
   "files": [
     {
       "path": "_protected/auth.dk",
-      "sha256": "cc834b5e8a444997319a6c5b184d9f3730679bd3cbc12462377033d52c9ee793",
+      "sha256": "2204ed66d749719c76a5f86a2a122c4ead69a1069f111d33ef12c134e62bd28f",
       "history": [
         "305f6170bde03d768ad1b75b5b8083a4b1ded2f2c97c5e54348fc53e846d53d4",
         "3109e847f009faba0d2d3fa09c726d60a656bef0cad8fb0bd8da1dfa2f862fcf",
-        "46be9f6250276ccc837f51d8316ff08b63d14a57e15c538459ad91730e4b69a7"
+        "46be9f6250276ccc837f51d8316ff08b63d14a57e15c538459ad91730e4b69a7",
+        "cc834b5e8a444997319a6c5b184d9f3730679bd3cbc12462377033d52c9ee793",
+        "cfa1dfed06edd8a77b7af89be3b416543bf39d5fc42cb22c7e6a3d7d3b24ebbc"
       ]
     },
     {
@@ -101,6 +103,13 @@
       "sha256": "7ad4d0ecd91056eb6e4e25737895bc643b1b228203f2cfbf3cef4278e02b16d3",
       "history": [
         "04e1143db252f621c0c15f3257684765974ae6b8a483ca393dc30eee5be5832a"
+      ]
+    },
+    {
+      "path": "_protected/sin-sesion.dkl",
+      "sha256": "287112e9a8a823e478079c67d8d3eb9b30429b4f0fb6a5e1533c793a28950820",
+      "history": [
+        "86e3d773d02b2529e2b385d570a493920ed15dad0f0eebda760c0ee3cb960741"
       ]
     },
     {

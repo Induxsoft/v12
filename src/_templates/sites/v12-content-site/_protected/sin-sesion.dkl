@@ -1,0 +1,19 @@
+#include "dkli.dkh"
+#set "meta-xml-declaration" "<!DOCTYPE html>\r\n"
+#!
+module "sin-sesion"
+{
+	// Lo entrega auth.dk cuando se pide código de un paquete sin haber iniciado sesión
+	#include "functions.dkh"
+
+	if contains(@@(@http_context,"$request/headers/http_accept"),"html") && file.exists("webshell/lost.dk")
+	{
+		include "webshell/lost.dk"
+		return
+	}
+
+	@http_context<"response/headers/status">:401
+	@http_context<"response/headers/Content-Type">:"application/json;charset=utf-8"
+	@http_context<"response/output">:"text"
+	@http_context<"response/text">:'{"success":false,"message":"Inicie sesión en V12."}'
+}
